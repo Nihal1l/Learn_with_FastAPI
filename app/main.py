@@ -1,82 +1,62 @@
-from fastapi import FastAPI, Query, Form, File, UploadFile
-from enum import Enum
+from fastapi import FastAPI, Query, Form, File, UploadFile, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app import crud, models, schemas, database
 from typing import Optional, Union
 from pydantic import BaseModel
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI()
 
-class schema1(BaseModel):
-    id: int
-    name: str
+def get_db():
+    db = database.SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
-@app.get("/")
-def read_root():
-    return {"message": "Hello World"}
+@app.post("/users/")
+def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
+    db_user = crud.get_user_by_username(db, username=user.username)
+    if db_user:
+        raise HTTPException(status_code=400, detail="Username  already registered")
+    return crud.create_user(db=db, user=user)
 
-
-
-#path parameter example
-@app.get("/items/{item_id}")
-async def path(item_id: int, q: str = None):
-    return {"item_id": item_id, "q": q}
-
-#query parameter example
-@app.get("/users/")
-async def query(skip: int = 0, limit: str = Query(default=10, min_length=1, max_length=2)):
-    return {"skip": skip, "limit": limit}
-
-#enum parameter example
-
-class ItemEnum(str, Enum):
-    OPTION_A = "option_a"
-    OPTION_B = "option_b"
-    OPTION_C = "option_c"
-@app.get("/items_enum/{item_enum}")
-async def read_item_enum(item_enum: ItemEnum):
-    return {"item_enum": item_enum}
-
-#request body example
-@app.post("/items/")
-async def create_item(item: schema1):
-    return {"item": item}
-
-#optional and union type example
-@app.get("/optional_union/")
-async def optional_union(param1: Optional[str] = None, param2: Optional[int] = None, param3: Optional[Union[str, int]] = None):
-    return {"param1": param1, "param2": param2, "param3": param3}   
-
-#form data example
-@app.post("/items/form/")
-async def create_item_form(name: str = Form(...), age: int = Form(...)):
-    return {"name": name, "age": age}
-
-class ItemModel(BaseModel):
-    id: int
-    name: str
+@app.get("/users/{user_id}", response_model=schemas.User)
+def read_user(user_id: int, db: Session = Depends(get_db)):
+    db_user = crud.get_user(db, user_id=user_id)
+    if db_user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return db_user
 
 
-@app.post("/item_model/form/")
-async def create_item_model_form(item: ItemModel):
-    return {"item": item}
+@app.post("/login")
+def login_user(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    db_user = crud.get_user_by_username(db, username=form_data.username)
+    if not db_user:
+        raise HTTPException(status_code=401, detail="Incorrect username or password")
+    if crud.verify_password(form_data.password, db_user.hashed_password):
+        token = crud.create_access_token(db_user)
+        return {"token": token, "token_type": "bearer"}
+    raise HTTPException(status_code=401, detail="Incorrect username or password")
 
 
-#file length example
-@app.post("/file_length/")
-async def file_length(file: bytes = File(...)):
-    return {"file_size": len(file)}
+@app.get("/users/", response_model=list[schemas.User], dependencies=[Depends(crud.check_active)])
+def read_users(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
+    print("inside read users")
+    users = crud.get_users(db, skip=skip, limit=limit)
+    print("last users")
+    return users
 
-#file upload example
-@app.post("/uploadfile/")
-async def upload_file(file: UploadFile = File(...)):
-    return {"filename": file.filename}
+@app.post("/items/", response_model=schemas.Item)
+def create_item_for_user(
+    user_id: int, item: schemas.ItemCreate, db: Session = Depends(get_db)
+):
+    return crud.create_user_item(db=db, item=item, user_id=user_id)
 
-#file+form data example
-@app.post("/uploadfile/form/")
-async def upload_file_form(file: UploadFile = File(...), name: str = Form(...)):
-    return {"filename": file.filename, "name": name}
+@app.get("/items/", response_model=list[schemas.Item])
+def read_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
+    items = crud.get_items(db, skip=skip, limit=limit)
+    return items
 
 
-# @app.post("/uploadfiles/")
-# async def upload_files(files: list[UploadFile] = File(...)):
-#     filenames = [file.filename for file in files]
-#     return {"filenames": filenames}
