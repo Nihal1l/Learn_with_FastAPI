@@ -2,11 +2,30 @@ from fastapi import FastAPI, Query, Form, File, UploadFile, Depends, HTTPExcepti
 from sqlalchemy.orm import Session
 from app import crud, models, schemas, database
 from typing import Optional, Union
-from pydantic import BaseModel
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 models.Base.metadata.create_all(bind=database.engine)
+from pydantic import BaseModel
 
 app = FastAPI()
+
+class Car(BaseModel):  # ✅ PascalCase for class names
+    one: str
+    two: int
+
+@app.post("/post_test/")
+def unit_test2(item: Car):  # ✅ lowercase for parameter names
+    return {"one": item.one, "two": item.two}
+
+@app.get("/")
+def read_root():
+    return {"Hello": "World"}
+
+@app.get("/test/")
+def unit_test1():
+    return {"message": "Test1 endpoint is working!"}
+
+
+
 
 def get_db():
     db = database.SessionLocal()
