@@ -30,18 +30,18 @@ def read_user(user_id: int, db: Session = Depends(get_db)):
     return db_user
 
 
-@app.post("/login")
+@app.post("/login/")
 def login_user(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     db_user = crud.get_user_by_username(db, username=form_data.username)
     if not db_user:
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     if crud.verify_password(form_data.password, db_user.hashed_password):
         token = crud.create_access_token(db_user)
-        return {"token": token, "token_type": "bearer"}
+        return {"access_token": token, "token_type": "bearer"}
     raise HTTPException(status_code=401, detail="Incorrect username or password")
 
 
-@app.get("/users/", response_model=list[schemas.User], dependencies=[Depends(crud.check_active)])
+@app.get("/users/", response_model=list[schemas.User], dependencies=[Depends(crud.check_admin)])
 def read_users(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     print("inside read users")
     users = crud.get_users(db, skip=skip, limit=limit)

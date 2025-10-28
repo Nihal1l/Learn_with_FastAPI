@@ -79,6 +79,7 @@ def verify_token(token: str):
 def check_active(token: str = Depends(oauth2_scheme)):
     print("Token in check_active:", token)
     payload = verify_token(token)
+    print("Payload in check_active:", payload)
     active= payload.get("is_active")
     if not active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user", headers={"WWW-Authenticate": "Bearer"})

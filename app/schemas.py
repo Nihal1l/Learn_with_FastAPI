@@ -36,7 +36,6 @@ class UserCreate(UserBase):
 class User(UserBase):
     id: int
     is_active: bool 
-    token: str
     items: list[Item] = []  # ✅ Now Item is already defined
 
     class Config:
